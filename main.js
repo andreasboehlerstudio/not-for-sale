@@ -151,15 +151,35 @@ function controls(){
   write('mobileHelp',active===2?'Walk slowly':active===1?'Tap Run to sprint':'Drag to look');
   $('reticle').classList.remove('hot');
 }
+let welcoming=true,cursorHelpUntil=0;
+function dismissGuide(){
+  welcoming=false;
+  $('welcome').hidden=true;
+  view.removeAttribute('aria-describedby');
+}
+$('dismiss').onclick=()=>{
+  dismissGuide();
+  view.focus({preventScroll:true});
+};
+document.addEventListener('pointerlockchange',()=>{
+  const captured=document.pointerLockElement===view;
+  if(captured&&active<0)cursorHelpUntil=time+4;
+  $('lookTip').hidden=captured;
+  $('freeTip').hidden=!captured;
+});
 function hideUI(){
+  dismissGuide();
   $('hud').hidden=$('reticle').hidden=$('marker').hidden=true;
   notice('');$('hint').hidden=true;
 }
 function close(){
   card.close();card.className='';view.focus({preventScroll:true});
 }
-function panel({label,title,lead,notes,buttons,exit,field=false,owned=false}){
+function panel({label,title,lead,notes,buttons,exit,field=false,owned=false,help=false}){
   silence();hideUI();paintedPanel=false;
+  $('instructions').hidden=!help;
+  $('notes').hidden=!notes;
+  $('lead').hidden=!lead;
   card.classList.toggle('owned',owned);
   write('eyebrow',label);write('heading',title);write('lead',lead);write('notes',notes);
   $('heading').classList.toggle('long',title.length>18);
@@ -201,7 +221,8 @@ function enter(i){
   spawn(i);
   const tips=walk.mobile?['Tap Sell to stick a red dot.','Tap Die. When you see red, tap Face, then Run and move.','Hold Lift, then release.']:
     ['Click or press E to sell. Hold right click to inspect.','Press E to die and again to face the bidder. Hold Shift to sprint.','Hold E or the mouse button to lift.'];
-  panel({label:'Work 0'+(i+1)+' / 03',title:names[i],lead:rooms[i][0],notes:rooms[i][1]+'\n\n'+tips[i],
+  const cursor=walk.mobile?'':'\n\nIf the cursor disappears, just move the mouse to look around. Press Esc to bring it back.';
+  panel({label:'Work 0'+(i+1)+' / 03',title:names[i],lead:rooms[i][0],notes:rooms[i][1]+'\n\n'+tips[i]+cursor,
     buttons:[[rooms[i][2],start],['Back to atrium',()=>atrium()]],exit:()=>atrium()});
 }
 function spawn(i){
@@ -230,14 +251,37 @@ function resume(){
 }
 function pause(){
   if(card.open)return;
+  if(walk.approaching)atrium();
   const inside=active>=0;
-  if(walk.approaching){atrium();return}
   stage='paused';
-  const keys=walk.mobile?'Move with the stick. Drag to look. Tap Run to toggle sprint. Tap ↑ to jump.':
-    'WASD to move. Click for mouse look or drag to turn. Shift to sprint. Space to jump. E or click to interact. P to pause. F for full screen.';
-  panel({label:'Museum of Market Value',title:inside?names[active]:'NOT FOR SALE.',
-    lead:inside?rooms[active][1]:'An exhibition made possible by money.',
-    notes:keys+(inside?'':walk.mobile?'\n\nTap a doorway to walk to it.':'\n\nWalk into a room, click a doorway or press 1, 2 or 3.'),
+  const action=inside?names[active]:'Museum of Market Value';
+  const act=walk.mobile?
+    ['Tap Sell to stick a red dot.','Tap Die, then Face when the red paddle goes up.','Hold Lift to raise the tray. Let go to lower it.']:
+    ['Click to sell. Hold the right mouse button to inspect.',
+      'Press E to play dead. Press E again to face the red paddle.',
+      'Hold the left mouse button or E to lift the tray. Let go to lower it.'];
+  const rows=walk.mobile?[
+    ['Look around','Swipe across the gallery with one finger.'],
+    ['Walk','Drag the circle at the bottom left. Let go to stop.'],
+    [inside?'Play':'Enter a room',inside?act[active]:'Tap a doorway or walk through it.'],
+    ['Run or jump','Tap Run to switch running on or off. Tap ↑ to jump.'],
+    ['Pause','Tap Controls at the top right.']
+  ]:[
+    ['Look around','Hold the left mouse button and move the mouse. If the cursor disappears, just move the mouse.'],
+    ['Show cursor','Press Esc to bring the cursor back.'],
+    ['Walk','Hold W to go forward or S to go back. A moves left and D moves right.'],
+    [inside?'Play':'Enter a room',inside?act[active]:'Click a doorway or press 1, 2 or 3.'],
+    ['Run or jump','Hold Shift while walking to run. Press Space to jump.'],
+    ['Pause','Press P or click Controls at the top right.']
+  ];
+  const list=$('instructions');
+  list.replaceChildren();
+  for(const [name,detail] of rows){
+    const term=document.createElement('dt'),description=document.createElement('dd');
+    term.textContent=name;description.textContent=detail;list.append(term,description);
+  }
+  panel({label:action,title:'Controls',help:true,
+    lead:inside?rooms[active][1]:'',
     buttons:inside?[['Resume',resume],['Restart',start],['Atrium',()=>atrium()]]:[['Resume',resume],['Start position',()=>atrium()],['Record',certificate]],exit:resume});
 }
 function certificate(){
@@ -270,10 +314,18 @@ function foyer(){
   const i=door();
   const near=walk.p.z<5.2;
   const focus=walk.looking||!walk.opening||near;
+  if(welcoming){
+    if(walk.approaching||focus)dismissGuide();
+    else{
+      if($('welcome').hidden)$('welcome').hidden=false;
+      return;
+    }
+  }
   if(walk.approaching){hint('');$('reticle').hidden=true;return}
   $('reticle').hidden=!focus;
-  if(focus&&i!==-1)hint((walk.mobile?'Enter  /  ':'E  /  ')+names[i]);
-  else if(walk.opening&&!walk.looking)hint(walk.mobile?'Drag to look or tap a doorway':'Walk in or click a doorway');
+  if(walk.looking&&(time<cursorHelpUntil||i===-1))hint('Move the mouse to look around. Press Esc to show the cursor.');
+  else if(focus&&i!==-1)hint((walk.mobile?'Tap Enter for ':'Press E to enter ')+names[i]);
+  else if(walk.opening)hint(walk.mobile?'Tap a doorway to enter':'Click a doorway or hold W to walk forward');
   else hint('');
   if(time>nextPA&&time>=expiry){
     announce(announcements[announcement++%announcements.length]);nextPA=time+32;

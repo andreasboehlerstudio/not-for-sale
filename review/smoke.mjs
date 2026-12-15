@@ -19,7 +19,23 @@ const txt=s=>page.locator(s).innerText();
 try {
  await page.goto(url);
  await page.waitForSelector('#loading',{state:'hidden'});
+ await page.waitForSelector('#welcome');
+ assert.ok(await page.locator('#welcome div.'+(mobile?'finger':'mouse')).isVisible());
+ assert.ok(await page.locator('#menu').isVisible());
  await snap('entry');
+ if(!mobile){
+   await click('#dismiss');
+   assert.ok(await page.locator('#welcome').isHidden());
+   assert.equal(await page.evaluate(()=>!!document.pointerLockElement),false);
+ }
+ await click('#menu');
+ assert.equal(await txt('#heading'),'Controls');
+ assert.ok(await page.locator('#instructions').isVisible());
+ assert.match(await txt('#instructions'),mobile?/Swipe across/:/left mouse button/);
+ await snap('controls');
+ await click('#primary');
+ assert.ok(await page.locator('#welcome').isHidden());
+ assert.ok(await page.locator('#card').isHidden());
  await click('#sound');
  assert.equal(await page.locator('#sound').getAttribute('aria-pressed'),'false');
  for(let i=1;i<=3;i++){

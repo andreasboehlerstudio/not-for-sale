@@ -18,20 +18,22 @@ For development, run `npm run dev` from this folder, then open [the museum](http
 
 ## Controls
 
+The gallery opens with a short **How to play** guide. Start exploring or select **Got it** to dismiss it. Select **Controls** at the top right to pause and see instructions for your current room.
+
 | Action | Keyboard and mouse | Touch |
 | --- | --- | --- |
 | Walk | WASD or up and down arrows | Left stick |
-| Turn | Click for mouse look, drag, or use left and right arrows | Drag the view |
+| Turn | Hold the left mouse button and move the mouse, or use the left and right arrows | Swipe across the gallery |
 | Look up or down | Mouse or Page Up and Page Down | Drag vertically |
 | Approach a room | Click a doorway, aim and press E, or press 1, 2 or 3 | Tap a doorway or a title in the footer |
 | Run | Hold Shift | Toggle Run |
 | Jump | Space | ↑ |
 | Act | Left click or E | Sell, Die, Face or Lift |
 | Inspect a lot | Hold right click or R | Aim at the lot for its price |
-| Pause and restart | P or the pause icon | Pause icon |
+| Pause and restart | P or Controls | Controls |
 | Full screen | F or the expand icon | Expand icon where supported |
 
-If the browser blocks mouse capture, drag to aim and use E to act. Walking back through a doorway abandons the current round.
+If the cursor disappears, move the mouse to look around without holding a button. Press Esc to bring the cursor back. If the browser blocks mouse capture, drag to aim and use E to act. Walking back through a doorway abandons the current round.
 
 ## The works
 

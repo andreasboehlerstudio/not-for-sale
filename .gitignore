@@ -1,0 +1,30 @@
+# Local development, QA outputs, and creative archives
+.env
+.env.*
+node_modules/
+*.log
+*.pdf
+.DS_Store
+Thumbs.db
+/dist/
+/studio/
+/review/*
+!/review/smoke.mjs
+!/review/playthrough.mjs
+!/review/stride.mjs
+
+# Earlier prototypes retained locally
+/assets/feucht.webp
+/assets/sold.webp
+/architecture.js
+/estate-room.js
+/feucht.css
+/feucht.js
+/gallery.js
+/nachlass.css
+/nachlass.js
+/sold.css
+/sold.js
+/space.js
+/visit.js
+/wet-room.js

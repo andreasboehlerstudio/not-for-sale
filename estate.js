@@ -1,5 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {memorial} from './memorial.js';
+import {serveDrink} from './drinks.js';
 import {human} from './people.js';
 import {retrospective} from './estate-props.js';
 
@@ -37,11 +38,11 @@ export function createEstate(api) {
     [1,27,-3.22,-4.06,0x211e21],[2,84,3.18,-4.28,0x23252e],
     [3,65,-2.97,-7.12,0x302a2a],[9,12,2.88,-7.21,0x16161b],
     [5,36,-2.12,-9.6,0x1a2127],[6,53,2.12,-9.6,0x2d2926]
-  ].map(([variant,number,x,z,suit])=>{
+  ].map(([variant,number,x,z,suit],i)=>{
     const p=person(variant,x,z,Math.atan2(-x,-7.5-z),suit);
     p.number=number;
     p.paddle=props.paddle(p.leftHand,number);
-    p.flute=props.champagne(p);
+    p.flute=serveDrink(p,i).glass;
     p.leftArm.rotation.x=-.32;
     p.rightArm.rotation.x=-.12;
     return p;
@@ -151,35 +152,23 @@ export function createEstate(api) {
       const glance=Math.sin(t*.84+i*3.47);
       const nod=quiet*(i%3===0 ? .285 : .105)*pulse(wake,.63,1.45,2.1,3.8);
       const breath=Math.sin(t*1.35+i*2.7);
-      // A single, concerted sip per guest, with a pause for the toast.
-      const sipAt=(t*.84+i*2.24)%8.75;
-      const sipTarget=(away||phase==='ready')?pulse(sipAt,.2,1.13,1.74,2.65):0;
-      p.sip=damp(p.sip||0,sipTarget,8,dt);
-      const sip=p.sip;
+      // Independent tempos keep the room from toasting in unison.
+      const sipAt=(t*(.96+.095*Math.sin(i*4.3))+i*3.47)%(10.2+.63*i);
+      const sip=p.drink.cue(sipAt,dt,away||phase==='ready',0,0,flinch,recoil);
       rotate(p.spine,.028*breath+nod*.42-.16*flinch-.041*recoil,
         swivel*.52-.108*early-.088*hold,side*(.033*glance+.06*recoil)+.047*hold,dt);
-      rotate(p.head,nod-.18*flinch+.076*recoil-.035*early-.052*sip,
-        swivel*.81+(selected?0:glance*.15*(1-sip))+.08*sip,
-        side*(.047*glance+.122*recoil)+.045*sip,dt,13);
+      rotate(p.head,nod-.18*flinch+.076*recoil-.035*early,
+        swivel*.81+(selected?0:glance*.15*(1-sip)),
+        side*(.047*glance+.122*recoil)+.017*sip,dt,13);
 
-      rotate(p.leftArm,-.22-.045*breath-1.14*early-2.09*hold-.11*flinch,
-        -.07*early,.11+.023*glance+.092*early+.185*hold+.11*recoil,dt,selected?23:9);
-      rotate(p.leftElbow,-.16-.37*early-.13*hold-.24*follow,
+      rotate(p.leftArm,-.22-.045*breath+.083*sip-1.14*early-2.09*hold-.11*flinch,
+        -.07*early,.11+.023*glance+.069*sip+.092*early+.185*hold+.11*recoil,dt,selected?23:9);
+      rotate(p.leftElbow,-.16-.117*sip-.37*early-.13*hold-.24*follow,
         -.06*early,-.052-.015*glance,dt,15);
       p.paddle.face.color.set(selected?0xff3025:0xfff9f0);
       upright(p.paddle.root,selected?eye:p.root.rotation.y+.061*glance);
       p.paddle.root.rotateZ(-.08-.045*glance-.063*early+.13*follow);
       p.paddle.root.rotateX(-.11+.10*hold+.11*follow);
-
-      const released=glass?.person===p;
-      rotate(p.rightArm,-.106-.544*sip+.137*flinch-.03*breath*(1-sip),0,-.076-.115*flinch-.035*sip,dt);
-      rotate(p.elbow,released ? -.22 : -1.12-.10*breath*(1-sip)-.88*sip+.31*recoil,
-        .20+.24*sip,.09+.105*sip,dt,10);
-      if(!released){
-        upright(p.flute,p.root.rotation.y);
-        p.flute.rotateZ(-.048-.35*sip);
-        p.flute.rotateX(-.03-.36*sip);
-      }
     }
     for(let i=0;i<tears.length;i++){
       const drop=tears[i], fraction=((service-.69-i*.116)%1.87)/.97;

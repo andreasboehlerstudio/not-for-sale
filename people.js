@@ -59,7 +59,7 @@ export function human({variant=0,suit,pockets=false}={}){
     arms.push({arm,elbow,hand});
   }
   const [left,right]=arms;
-  const actor={root,head,body,hip,stance,chest,neck,spine,shoulders,
+  const actor={costume:f,root,head,body,hip,stance,chest,neck,spine,shoulders,
     leftArm:left.arm,rightArm:right.arm,leftElbow:left.elbow,rightElbow:right.elbow,
     leftHand:left.hand,rightHand:right.hand};
   attachMotion(actor,spec.leg,cloth,v,f.skirt,serial++);

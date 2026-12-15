@@ -12,6 +12,7 @@ Thumbs.db
 !/review/smoke.mjs
 !/review/playthrough.mjs
 !/review/stride.mjs
+!/review/drink.mjs
 
 # Earlier prototypes retained locally
 /assets/feucht.webp

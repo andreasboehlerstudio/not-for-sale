@@ -78,7 +78,6 @@ function blinkAt(t){
 export function attachMotion(actor,geometry,material,variant,skirt,seed){
   const {root,head,stance,chest,neck,hip,shoulders}=actor;
   const a=leg(root,geometry,material,1,skirt),b=leg(root,geometry,material,-1,skirt);
-  const morph=head.children[0].morphTargetInfluences;
   const hem=hip.morphTargetInfluences;
   const offset=seed*1.713+variant*.422;
   const tempo=.91+.144*Math.sin(offset*.72),quiet=reduced?.28:1;
@@ -126,7 +125,7 @@ export function attachMotion(actor,geometry,material,variant,skirt,seed){
     const breath=Math.sin(clock*1.88);
     const idle=Math.sin(clock*.91)*.59+Math.sin(clock*1.41)*.28+.13*Math.cos(clock*.39);
     const support=gait*Math.sin(wave);
-    const shift=.033*support+(.025*idle+.008*Math.sin(offset))*quiet*(1-gait);
+    const shift=.033*support+(.025*idle+.008*Math.sin(offset)+(actor.drink?.shift||0))*quiet*(1-gait);
     const grounding=Math.max(
       (a.x-shift-.092)**2+a.z*a.z-1.6*a.heel,
       (b.x-shift+.092)**2+b.z*b.z-1.6*b.heel,0);
@@ -149,7 +148,9 @@ export function attachMotion(actor,geometry,material,variant,skirt,seed){
       shoulders[i].rotation.x=.014*quiet*Math.sin(clock*1.7+s)+s*counter*.094;
       shoulders[i].position.y=1.432+.0045*quiet*Math.sin(clock*1.88+s*.34);
     }
-    if(morph){
+    const face=head.children[0];
+    if(face.morphTargetDictionary?.blink!==undefined){
+      const morph=face.morphTargetInfluences;
       if(clock>=nextBlink){
         blink=clock;beat++;
         nextBlink+=2.31+2.86*(.5+.5*Math.sin(beat*13.4+offset));
@@ -163,6 +164,8 @@ export function attachMotion(actor,geometry,material,variant,skirt,seed){
       morph[0]=Math.max(blinkAt(clock-blink),dbl?blinkAt(clock-blink-.277):0);
       morph[1]=look;
     }
+    // The glass needs the final breathing, blink, neck and shoulder pose.
+    actor.drink?.pose(dt,quiet);
   }
   poses.push({root,update,reset,actor});
   actor.pose=update;

@@ -31,7 +31,7 @@ export function makeFace(v,skin,artist=false){
   const chin=female?.83:1+(i%3-1)*.05;
   const hair=slick?0x17141a:pigments[i],brow=[2,6,8,10,23,25,28].includes(i)?0x604536:hair;
   const xyz=[],rgb=[],colors=new Map();
-  const lids=[],irises=[];
+  const lids=[],irises=[],mouth=[],brows=[];
   function color(hex){
     if(!colors.has(hex))colors.set(hex,new T.Color(hex));
     return colors.get(hex);
@@ -177,9 +177,11 @@ export function makeFace(v,skin,artist=false){
     show(cheek,[[10,112,tip-8],[17,113,111],[22,104,109],[14,100,116]],.99);
     show(oxide,[[7,101,121],[15,105,117],[19,103,113],[15,99,113]],.62);
     const grin=artist?-3:hero?-1:((i*3)%7-3)*1.5;
+    const mouthStart=xyz.length;
     raised(lip,[[0,73,109],[6,76,108],[17,73,104],[27,68+grin,97],[0,68,109]],s,8);
     raised(tint(lip,1.14,1.11,1.1),[[0,67,109],[26,68+grin,97],[13,63,106],[0,62,108]],s,8);
     show(0x482623,[[0,69,110],[15,69,106],[28,68+grin,97],[15,67,106],[0,67,110]]);
+    mouth.push([mouthStart,xyz.length]);
     if(artist)show(0x2a1817,[[0,70,111],[13,68,107],[16,64,106],[8,60,107],[0,59,109]]);
 
     const arch=artist?-6:hero?0:((i+s*2+4)%5-2)*1.94;
@@ -237,9 +239,11 @@ export function makeFace(v,skin,artist=false){
       eye(cheek,[[22,137],[38,135],[54,138],[41,132]],.76);
     }
     const y=hero?169:gilt?176:166+lift;
+    const browStart=xyz.length;
     raised(brow,[[9,y-4-arch*.4,109],[13,y+4-arch,109],[41,y+7+arch,105],
       [57,y+5+arch,97],[69,y-2+arch,82],[43,y+arch,104],[29,y-2,108]],s,8);
 
+    brows.push([browStart,xyz.length]);
     if(beard){
       // The beard wraps the angle of the jaw. An inset below the lip
       // separates the moustache from the shorter hair on the chin.
@@ -440,6 +444,37 @@ export function makeFace(v,skin,artist=false){
     g.morphTargetsRelative=true;
     g.morphAttributes.position=[blink,glance];
   }
+  g.userData.landmarks={mouth,brows};
   g.computeVertexNormals();g.computeBoundingSphere();
+  return g;
+}
+
+// Share the original facets and blink targets. Only champagne guests need
+// the two extra expressions, including visitors whose glasses hide their eyes.
+const tasters=new WeakMap();
+export function tastingFace(base){
+  if(tasters.has(base))return tasters.get(base);
+  const g=new T.BufferGeometry();
+  for(const [name,attribute] of Object.entries(base.attributes))g.setAttribute(name,attribute);
+  g.boundingSphere=base.boundingSphere;
+  const {mouth,brows}=base.userData.landmarks;
+  const xyz=base.attributes.position.array;
+  const sip=new T.BufferAttribute(new Float32Array(xyz.length),3);
+  const verdict=new T.BufferAttribute(new Float32Array(xyz.length),3);
+  sip.name='sip';verdict.name='verdict';
+  for(const [start,end] of mouth)for(let k=start;k<end;k+=3){
+    const x=xyz[k],edge=Math.abs(x)/.028;
+    sip.array[k]=-.30*x;
+    sip.array[k+1]=.28*(xyz[k+1]-.068);
+    sip.array[k+2]=.001+.005*edge;
+    verdict.array[k+1]=(x<0?.007:.002)*edge;
+  }
+  for(const [start,end] of brows)for(let k=start;k<end;k+=3){
+    const x=xyz[k];
+    verdict.array[k+1]=x<0?.011-.092*Math.abs(x):-.002;
+  }
+  g.morphTargetsRelative=true;
+  g.morphAttributes.position=[...(base.morphAttributes.position||[]),sip,verdict];
+  tasters.set(base,g);
   return g;
 }

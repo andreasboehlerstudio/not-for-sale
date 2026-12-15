@@ -251,5 +251,5 @@ export function reception(api) {
   bite.position.set(0,.026,0);bite.visible=false;artistPlate.add(bite)
   // The cocktail stick stays with the waiter.
   bite.remove(bite.children[snack.children.indexOf(stick)])
-  return {snack,crumbs,painter,bite,artistPlate,flute,tables,plinths}
+  return {snack,crumbs,painter,bite,artistPlate,tables,plinths}
 }

@@ -61,6 +61,27 @@ function palm(f,s,closed){
   return g.mesh();
 }
 
+// A relaxed pinch around the stem. The thumb and index finger meet at
+// the far side of the glass, with the little finger trailing below.
+export function stemGrip(f){
+  const c=f.face,g=new Cut(f.v+18);
+  g.loft(c,[[-.079,.024,.027,.004,0],[-.062,.026,.037,0,-.001],
+    [-.028,.026,.034],[.009,.029,.03],[.048,.028,.026,0,0,0,0,.62]],8,.86,skin);
+  for(let i=0;i<4;i++){
+    const y=.029-.019*i,z=[.093,.096,.088,.078][i],r=i===3?.0085:.0105;
+    const free=i===3;
+    g.loft(c,[[-z-.012,r*.56,r*.68,y-.005,free?.013:.049],
+      [-z-.009,r-.001,r,y-.002,free?.004:.037],
+      [-z,r,r+.001,y,free?-.01:.009],[-.071,r+.002,r+.001,y,-.002],
+      [-.054,r+.003,r+.002,y*.88,-.003]],7,.93,skin);
+    if(i===2)g.loft(0xdcb668,[[-.082,.013,.012,y,.006],[-.076,.013,.012,y,.002]],8,.96,metal);
+  }
+  g.loft(c,[[-.081,.009,.009,.017,.05],[-.067,.012,.014,.017,.044],
+    [-.05,.014,.017,.012,.038],[-.022,.017,.022,.01,.024],
+    [-.002,.013,.016,.005,.012]],7,.92,skin);
+  return g.mesh().rotateX(-Math.PI/2);
+}
+
 function leg(f){
   const g=new Cut(f.v+5);
   const flare=f.cut==='overcoat'||f.cut==='stripes'||f.cut==='wrap';

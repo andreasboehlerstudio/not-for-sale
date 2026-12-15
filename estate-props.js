@@ -255,16 +255,6 @@ export function retrospective(api) {
   }
   batch(decor);
 
-  function champagne(person) {
-    const hand=person.rightHand;
-    person.elbow=person.rightElbow;
-    const flute=group(hand);
-    rod(flute,glass,0,-.045,0,.037,.009);
-    rod(flute,glass,0,.009,0,.005,.112);
-    add(flute,new T.CylinderGeometry(.038,.021,.133,16),glass,0,.122,0);
-    add(flute,new T.CylinderGeometry(.029,.020,.071,16),wine,0,.095,0);
-    return flute;
-  }
   function paddle(hand,number) {
     const g=group(hand);
     rod(g,dark,0,.15,0,.016,.48);
@@ -312,5 +302,5 @@ export function retrospective(api) {
     shards.instanceMatrix.needsUpdate=true;
   }
   spill.visible=false;
-  return {champagne,paddle,pressCamera,hammer,spill,scatter,playKeys,delivery,display,dress};
+  return {paddle,pressCamera,hammer,spill,scatter,playKeys,delivery,display,dress};
 }

@@ -1,4 +1,5 @@
 import * as T from './vendor/three.module.min.js'
+import {serveDrink} from './drinks.js'
 import { reception } from './feast-props.js'
 
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v))
@@ -10,7 +11,7 @@ const liftDuration=2
 
 export function createFeast(api) {
   const {room,player:p,tray}=api
-  const {snack,crumbs,painter,bite,artistPlate,flute,tables,plinths}=reception(api)
+  const {snack,crumbs,painter,bite,artistPlate,tables,plinths}=reception(api)
   const social=[],hunters=[]
   let time=0,elapsed=0,playing=false,ending='',timer=0,stolen=null
   let energy=1,tap=0,lock=0,slide=0,turn=0,sway=0,yaw=0,right=0
@@ -29,12 +30,8 @@ export function createFeast(api) {
       room.add(actor.root)
       api.shadow(position.x,position.z,.91,.72,.56)
       api.block(position.x,position.z,.32,.32)
-      const glass=(i+index)%2===0 ? flute.clone() : null
-      if(glass){
-        actor.rightHand.add(glass)
-        glass.userData.grip=new T.Vector3(0,-.074,.039)
-      }
-      social.push({actor,glass,phase:2.41*i+index,side,table:index,seat:i})
+      const drink=(i+index)%2===0 ? serveDrink(actor,index*4+i) : null
+      social.push({actor,drink,phase:2.41*i+index,side,table:index,seat:i})
     }
   })
 
@@ -61,7 +58,7 @@ export function createFeast(api) {
 
   // A table has one conversation clock. Its four speakers take turns,
   // listeners follow the current speaker, and the toasts end with a hold.
-  function mingle({actor,glass,phase,side,table,seat}){
+  function mingle({actor,drink,phase,side,table,seat},dt){
     const t=time+phase
     const clock=time*(.92+.029*table)+table*1.73
     const turn=Math.floor(clock/2.84), u=clock-turn*2.84
@@ -71,6 +68,10 @@ export function createFeast(api) {
     const style=(seat+table+Math.floor(turn/4))%3
     const response=talking?0:beat(u,.85,1.07,1.16,1.51)+.48*beat(u,1.53,1.71,1.78,2.04)
     const toast=beat(clock%11.36,8.76+.06*seat,9.52+.06*seat,10.03+.06*seat,11.27)
+    // Only listeners sip. Leave the last turn free for the group toast.
+    const slot=[1,2,0,1][seat]
+    const age=(clock%11.36-slot*2.84)*1.5
+    const sip=drink?.cue(age,dt,true,toast,gesture)||0
     const focus=(id)=>{
       const other=id%4===seat?(id+1)%4:id%4
       const friend=social[table*4+other].actor.root.position
@@ -83,22 +84,14 @@ export function createFeast(api) {
     const glance=clamp(angle(Math.atan2(p.x-actor.root.position.x,p.z-actor.root.position.z)-actor.root.rotation.y),-1,1)
     const attention=T.MathUtils.lerp(look,glance,playerNear)
     poseSpine(actor,.026+.077*gesture-.084*laugh,.30*attention,.036*Math.sin(t*.92)+side*.026*gesture)
-    actor.head.rotation.set(.05+.16*response-.19*laugh+.032*Math.sin(6*t)*gesture,
-      .69*attention+.086*Math.sin(t*1.44),.038*Math.sin(t*.98)-side*.09*response,'YXZ')
+    actor.head.rotation.set(.05+(.16*response-.19*laugh)*(1-sip)+.032*Math.sin(6*t)*gesture,
+      (.69*attention+.086*Math.sin(t*1.44))*(1-.91*sip),.038*Math.sin(t*.98)-side*.09*response*(1-sip),'YXZ')
     const flick=Math.sin(6*u+.4*seat)*gesture
     const lift=gesture*[.91,.56,1.03][style]+.08*response
-    actor.leftArm.rotation.set(-.087-.35*lift-.15*flick,-.2*lift,.13+.29*lift,'YXZ')
+    actor.leftArm.rotation.set(-.087-.35*lift-.15*flick,-.2*lift,.13+.29*lift+.085*sip,'YXZ')
     actor.leftElbow.rotation.set(-.21-1.10*lift+.17*flick,-.53*lift,-.21*lift,'YXZ')
     actor.leftHand.rotation.set(-.19*flick,.34*lift,-.16*lift+.07*flick)
-    if(glass){
-      actor.rightArm.rotation.set(-.23-.67*toast-.068*gesture,.15+.17*toast,-.16+.048*Math.sin(t),'YXZ')
-      actor.rightElbow.rotation.set(-1.27-.13*toast-.095*Math.sin(t*1.09),.24+.17*toast,.055,'YXZ')
-      actor.rightHand.rotation.x=.095+.08*toast
-      // Cancel the whole chain including torso lean, not just elbow pitch.
-      actor.rightHand.getWorldQuaternion(wrist)
-      glass.quaternion.copy(wrist.invert())
-      glass.position.set(0,-.056,0).applyQuaternion(glass.quaternion).add(glass.userData.grip)
-    }else{
+    if(!drink){
       const answer=style===1?gesture:.41*gesture
       actor.rightArm.rotation.set(-.06-.36*answer+.044*Math.cos(t),.11*answer,-.1-.24*answer)
       actor.rightElbow.rotation.set(-.23-.95*answer-.24*response,.36*answer,.11*answer,'YXZ')
@@ -106,8 +99,8 @@ export function createFeast(api) {
     }
   }
 
-  function idle() {
-    social.forEach(mingle)
+  function idle(dt=0) {
+    for(const guest of social) mingle(guest,dt)
     const near=playing?1-S(distance(p,artist),1.5,8):0
     const turnTo=clamp(Math.atan2(p.x,p.z-artist.z),-.62,.62)
     const eating=ending==='win', upset=ending && !eating ? S(timer,.02,.51) : 0
@@ -362,7 +355,7 @@ export function createFeast(api) {
   }
   function tick(dt){
     time+=dt
-    idle()
+    idle(dt)
     if(playing){
       elapsed+=dt
       if(ending)aftermath(dt)

@@ -52,5 +52,6 @@ Run `npm run build` first. The browser checks require Playwright and Chromium. Y
 - `node review/smoke.mjs` checks the three rooms and first-person controls. Add `mobile` for touch emulation.
 - `node review/playthrough.mjs` checks all three outcomes, the PDF certificate, and a reload.
 - `node review/stride.mjs` checks the procedural character rig.
+- `node review/drink.mjs` checks the glass against the moving lips, arm length, expressions, interruptions and release at 30 and 60 fps.
 
 Three.js is bundled under its [MIT license](vendor/LICENSE).

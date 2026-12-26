@@ -1,7 +1,7 @@
 import {centres,entry} from './museum.js';
 const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
 const PI=Math.PI;
-export function createWalk({view,camera,obstacles,sound,door,enter,leave,interact,pause,full,blocked,active,gesture,notice}){
+export function createWalk({view,camera,obstacles,sound,door,visit,enter,leave,interact,pause,full,blocked,active,gesture,notice}){
   const $=id=>document.getElementById(id);
   const keys=new Set(),holds=new Set();
   const p={...entry,y:0,speed:0,right:0,forward:0,sprinting:false,grounded:true};
@@ -39,9 +39,11 @@ export function createWalk({view,camera,obstacles,sound,door,enter,leave,interac
     p.grounded=false;vy=4.75;sound('jump');opening=false;
   }
   function rotate(dx,dy,s){
-    if(Math.abs(dx)+Math.abs(dy)>1500)return;
+    // A captured mouse can still emit small deltas during a guided walk.
+    // Only deliberate movement keys or the joystick cancel the approach.
+    if(auto||(!dx&&!dy)||Math.abs(dx)+Math.abs(dy)>1500)return;
     if(focusTurn){yawDelta=pitchDelta=0;focusTurn=false}
-    yawDelta-=dx*s;pitchDelta-=dy*s;opening=false;auto=null;
+    yawDelta-=dx*s;pitchDelta-=dy*s;opening=false;
   }
   function face(x,z){
     const target=Math.atan2(p.x-x,p.z-z)-p.yaw;
@@ -88,7 +90,17 @@ export function createWalk({view,camera,obstacles,sound,door,enter,leave,interac
     auto={...p,i,t:0,len:reduced?.05:1.55};
     sound('tap');
   }
+  function select(i){
+    if(i>=3)visit(i);
+    else approach(i);
+  }
   function tick(dt){
+    // With a free cursor, wait briefly for a look drag before lifting.
+    // Use the hold alone so a later drag can lower the tray immediately.
+    if(active()===2&&drag?.click&&!drag.moved&&!drag.lifting){
+      drag.wait+=dt;
+      if(drag.wait>=.13){drag.lifting=true;holds.add('mouse')}
+    }
     if(auto){
       const a=auto;
       a.t+=dt;
@@ -139,9 +151,9 @@ export function createWalk({view,camera,obstacles,sound,door,enter,leave,interac
     if(auto)return;
     if(active()<0){
       const i=door();
-      if(i>=0)approach(i);
+      if(i>=0)select(i);
       else notice('Walk through a doorway or aim at its sign.',1.8);
-    }else{holds.add(code);interact()}
+    }else{holds.add(code);interact(undefined,undefined,code)}
   }
   document.addEventListener('keydown',e=>{
     if(blocked()||e.metaKey||e.ctrlKey||e.altKey)return;
@@ -163,37 +175,42 @@ export function createWalk({view,camera,obstacles,sound,door,enter,leave,interac
   });
   view.addEventListener('contextmenu',e=>e.preventDefault());
   view.addEventListener('pointerdown',e=>{
-    if(blocked())return;
+    if(blocked()||auto)return;
     gesture();view.focus({preventScroll:true});
     if(e.button===2){alt=true;return}
     if(e.button!==0)return;
     if(look){use('mouse');return}
     view.setPointerCapture(e.pointerId);
-    drag={id:e.pointerId,x:e.clientX,y:e.clientY,moved:0,click:e.pointerType!=='touch'};
-    if(active()===2 && drag.click)use('mouse');
+    drag={id:e.pointerId,x:e.clientX,y:e.clientY,moved:false,click:e.pointerType!=='touch',wait:0,lifting:false};
   });
   document.addEventListener('mousemove',e=>{
     if(look&&!blocked())rotate(e.movementX,e.movementY,.00225);
   });
   view.addEventListener('pointermove',e=>{
-    if(look||blocked())return;
-    if(!drag||drag.id!==e.pointerId){
-      view.classList.toggle('door',active()<0&&door(e.clientX,e.clientY)>=0);return;
-    }
-    const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.x=e.clientX;drag.y=e.clientY;
-    drag.moved+=Math.hypot(dx,dy);
+    if(look||blocked()||auto)return;
+    if(!drag||drag.id!==e.pointerId)return;
+    const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+    if(!drag.moved&&Math.hypot(dx,dy)<=5)return;
+    if(drag.lifting)holds.delete('mouse');
+    drag.x=e.clientX;drag.y=e.clientY;drag.moved=true;
     rotate(dx,dy,drag.click?.004:.006);
   });
   document.addEventListener('pointerup',e=>{
-    if(e.button===2)alt=false;
+    if(e.button===2){alt=false;return}
+    if(e.button!==0)return;
     holds.delete('mouse');
     if(look||blocked()||!drag||e.pointerId!==drag.id)return;
     const d=drag;drag=null;
-    if(d.moved>5)return;
+    if(d.moved||auto)return;
     if(active()<0){
       const i=door(e.clientX,e.clientY);
-      if(i>=0){approach(i);return}
-    }else if(active()!==2){interact()}
+      if(i>=0){select(i);return}
+    }else if(active()===0){
+      interact(e.clientX,e.clientY);return;
+    }else if(active()===2){
+      if(d.click&&!d.lifting)interact();
+      return;
+    }else interact();
     if(d.click)lock();
   });
   document.addEventListener('pointercancel',()=>{reset()});

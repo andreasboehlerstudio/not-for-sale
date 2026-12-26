@@ -349,6 +349,7 @@ export function createEstate(api) {
     if(!sold) quote=0;
     const earned=Math.round(quote/2000);
     balance+=earned;
+    if(earned>=400)api.collect();
     phase='receipt'; elapsed=0;
     previous=buyer; buyer=null;
     hammerAt=.39;

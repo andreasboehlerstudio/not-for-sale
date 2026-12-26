@@ -13,6 +13,10 @@
  <div class="brand"><svg viewBox="-16 -16 32 32" aria-hidden="true"><path d="M-16 0H16M0-16V16M-11.31-11.31L11.31 11.31M-11.31 11.31L11.31-11.31" stroke="currentColor" stroke-width="5"/></svg><span>Museum of Market Value</span></div>
  <span id="place"></span>
  <nav>
+ <button id="collection" title="Private collection (C)" aria-label="Private collection" aria-keyshortcuts="C" aria-haspopup="dialog">
+  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 3h16v18H4z"/><path fill="currentColor" stroke="none" d="M7 17v-6a5 5 0 0 1 10 0v6h-3v-6a2 2 0 0 0-4 0v6z"/></svg>
+  <span>Collection</span><kbd>C</kbd><i hidden></i>
+ </button>
  <button id="sound" aria-label="Toggle sound" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z" fill="currentColor"/><path id="waves" d="M15 8q4 4 0 8m3-11q7 7 0 14"/></svg><span>Sound on</span></button>
  <button id="full" title="Full screen (F)" aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6M9 21H3v-6"/></svg></button>
  <button id="menu" title="Pause and controls" aria-label="Pause and controls" aria-keyshortcuts="P" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4v16M16 4v16" stroke-width="4"/></svg>Controls <kbd>P</kbd></button>
@@ -22,8 +26,10 @@
  <canvas id="view" tabindex="0" aria-label="Walkable museum. Open Controls at the top right for help." aria-describedby="welcome"></canvas>
  <div id="dim"></div>
  <section id="hud" hidden><div id="label"></div><strong id="value"></strong><div id="detail"></div><div class="track"><div id="meter"></div></div></section>
+ <div id="award" role="status" hidden></div>
  <div id="reticle" hidden></div>
  <div id="marker" hidden></div>
+ <div id="placard" hidden></div>
  <div id="notice" role="status" hidden></div>
  <div id="hint" hidden></div>
  <div id="touch">
@@ -64,6 +70,8 @@
   <h1 id="heading"></h1>
   <p id="lead"></p>
   <div id="notes"></div>
+  <div id="editions" hidden></div>
+  <div id="mission" hidden><div id="missionLabel"></div><div id="objective"></div><button id="saveReward" hidden>Save print ↓</button></div>
   <dl id="instructions" hidden></dl>
   <input id="collector" hidden maxlength="48" autocomplete="off" placeholder="Your name or pseudonym" aria-label="Name on certificate">
   <div class="actions"><button id="primary"></button><button id="secondary"></button><button id="tertiary"></button></div>

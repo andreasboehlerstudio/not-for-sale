@@ -12,7 +12,8 @@ export function createSale(api){
   const items=[],gone=new Set(),guests=[],crew=[],stickers=[];
   const baseMat=satin(0xfaf8f1),dark=solid(0x161619),metal=satin(0xd6d2cc,.23,.96),verm=satin(0xe3160b,.44);
   const mark=solid(0xff3025);
-  const ray=new T.Raycaster(),centre=new T.Vector2(),hitPos=new T.Vector3();
+  const ray=new T.Raycaster(),aim=new T.Vector2(),hitPos=new T.Vector3();
+  const canvas=api.renderer.domElement;
   function lot(id,name,cost,note){
     const g=new T.Group();room.add(g);g.userData.lot={id,name,cost,note};items.push(g);return g;
   }
@@ -148,9 +149,23 @@ export function createSale(api){
   const darkWall=solid(0x343338);
   const back=plane(room,darkWall,0,2.75,-13.985,10,5.5);
   const reserve=plane(room,solid(0x222225),0,2.75,-13.965,10,5.5);
+  // Show the price under a free mouse. Camera drags and keyboard input
+  // give the aim back to the central dot, as do touch and pointer lock.
+  let hoverX,hoverY;
+  function clearHover(){hoverX=hoverY=undefined}
+  canvas.addEventListener('pointermove',e=>{
+    if(!active||document.pointerLockElement||e.buttons||e.pointerType!=='mouse'){
+      clearHover();return;
+    }
+    hoverX=e.clientX;hoverY=e.clientY;
+  });
+  canvas.addEventListener('pointerleave',clearHover);
+  canvas.addEventListener('pointerdown',clearHover);
+  document.addEventListener('pointerlockchange',clearHover);
+  document.addEventListener('keydown',clearHover);
   function reset(){
     gone.clear();impact=-100;wallAt=Infinity;fly=null;reflected.resetMotion();fall=velocity=0;dropped=false;handEnd=0;t=time=sales=0;stampTime=mirrorAt=-1;
-    pick=null;
+    pick=null;clearHover();
     for(const g of items)g.visible=true;
     for(const st of stickers){st.parent?.remove(st);st.geometry.dispose()}
     stickers.length=0;
@@ -168,6 +183,14 @@ export function createSale(api){
   function finish(won,title,text){
     active=false;
     api.finish({won,title,text,score:euros(sales)});
+  }
+  function exitOffer(){
+    if(!active||gone.size<6||time>=60||gone.has('hands'))return false;
+    active=false;
+    api.finish({won:true,title:'Not for sale.',
+      text:'You walked away from €8,400,000. Admission remains free. The museum has invoiced you for the exit.',
+      score:euros(sales),refused:true});
+    return true;
   }
   function price(g){return g.userData.lot}
   function sell(g){
@@ -202,14 +225,21 @@ export function createSale(api){
       const st=dot(sticker,hitPos.x,hitPos.y,hitPos.z,.107);
       st.position.y=Math.max(.035,st.position.y);stickers.push(st);
     }
+    if(gone.size===6&&!gone.has('hands'))api.target({x:0,y:2.55,z:.34,label:'EXIT'});
     stampTime=t;
     api.message(name+'   +'+euros(cost)+'\n'+note,2.4);
   }
   // Measure reach on the floor, so looking up still lets you sell a ceiling light.
   let approach='';
-  function find(){
+  function find(clientX,clientY){
     approach='';
-    ray.setFromCamera(centre,camera);ray.far=10;
+    if(clientX===undefined)aim.set(0,0);
+    else{
+      const rect=canvas.getBoundingClientRect();
+      aim.set(2*(clientX-rect.left)/rect.width-1,1-2*(clientY-rect.top)/rect.height);
+      if(Math.abs(aim.x)>1||Math.abs(aim.y)>1)return null;
+    }
+    ray.setFromCamera(aim,camera);ray.far=10;
     // Groups contain nested meshes; query only active inventory.
     const all=ray.intersectObjects(items.filter(g=>g.visible&&!gone.has(price(g).id)),true);
     for(const h of all){
@@ -260,21 +290,25 @@ export function createSale(api){
     if(Math.ceil(60-time)!==Math.ceil(60-time+dt)&&time>51)api.sound('tick');
     artistReflection(reflected,player,t,dt,stampTime,gone.has('hands'));
     reflect();
-    pick=find();
+    pick=find(hoverX,hoverY);
     const available=gone.size>=6;
     const chosen=pick&&price(pick);
-    let hint=chosen?'Sell '+chosen.name.replace(/^The /,'the ').replace(/^Your /,'your ')+'  ·  '+euros(chosen.cost):approach||'Get closer and aim at a work';
+    const verb=hoverX===undefined?'Sell ':'Click to sell ';
+    let hint=chosen?verb+chosen.name.replace(/^The /,'the ').replace(/^Your /,'your ')+'  ·  '+euros(chosen.cost):approach||'Get closer and aim at a work';
     if(api.alt && chosen)hint=chosen.note;
-    if(available)hint='E  /  Accept €8,400,000 for the entire game';
+    if(available)hint=(api.mobile?'Tap Sell':'Press E')+' to accept €8,400,000 · Walk out to refuse';
     api.hud({label:'Sales',value:euros(sales),detail:Math.max(0,Math.ceil(60-time))+'s   ·   '+Math.min(6,gone.size)+' / 6 sold',hint,progress:1-time/60});
   }
   reset();
-  return {start(){reset();active=true;api.message('Sell six things. The buyer is waiting.',2.4)},stop(){active=false;reset();api.dim(false);api.hands(true)},
-    tick,action(){
+  return {start(){reset();api.target(null);active=true;api.message('Sell six things. The buyer is waiting.',2.4)},stop(){active=false;reset();api.dim(false);api.hands(true)},
+    tick,exitOffer,action(clientX,clientY,source){
       if(!active)return;
-      if(gone.size>=6)sell(big);
-      else {
-        const g=find();
+      // A double-click on the sixth lot must never sign the contract.
+      if(gone.size>=6){
+        if(source==='E'||source==='touch')sell(big);
+        else api.message(api.mobile?'Use Sell to accept. Walk out to refuse.':'Press E to accept. Walk out to refuse.',1.8);
+      }else {
+        const g=find(clientX,clientY);
         if(g)sell(g);
         else api.message(approach?'Even your influence has limits.':'Aim at an object, the floor, or even a guest.',1.55);
       }

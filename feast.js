@@ -285,10 +285,11 @@ export function createFeast(api) {
     const value=metres+' m'
     const hint=slide>.52 ? 'Slow down' : lock>0 ? 'Resting arm' : tray.lift>.46 ? 'Tray raised' : 'Lift tray'
     const progress=Math.round(energy*100)/100
-    const key=value+hint+progress
+    const clock=Math.floor(elapsed*10)/10
+    const key=value+hint+progress+'-'+clock
     if(key===lastHUD)return
     lastHUD=key
-    api.hud({label:'Artist',value,detail:'Arm strength · '+Math.round(progress*100)+'%',hint,progress})
+    api.hud({label:'Artist',value,detail:'Arm '+Math.round(progress*100)+'%  ·  '+clock.toFixed(1)+' s',hint,progress})
   }
 
   function resolve(outcome,guest){
@@ -299,6 +300,7 @@ export function createFeast(api) {
       guest.hand.add(stolenBite)
       api.sound('glass')
     }else if(outcome==='win'){
+      if(elapsed<10)api.collect()
       snack.visible=false
       for(const crumb of crumbs)crumb.visible=true
       bite.visible=true

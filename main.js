@@ -10,6 +10,7 @@ import {createSale} from './sale.js';
 import {createEstate} from './estate.js';
 import {createFeast} from './feast.js';
 import {enableSound,sound} from './audio.js';
+import {commissions,printCanvas,printDownload} from './editions.js';
 import {makeCertificate} from './certificate.js';
 
 const $=id=>document.getElementById(id);
@@ -24,13 +25,36 @@ const announcements=[
  'Please refrain from touching the artwork. The artist is available for touching.',
  'The unpaid internships are fully booked. Thank you for your generosity.'
 ];
+let prints=[null,null,null];
 let scores=[null,null,null],enabled=true,audioStarted=false;
-try{
-  const prev=JSON.parse(localStorage.getItem(key));
-  if(Array.isArray(prev?.scores)&&prev.scores.length===3)scores=prev.scores.map(s=>typeof s==='string'?s:null);
-  enabled=prev?.enabled!==false;
-}catch{}
-function save(){try{localStorage.setItem(key,JSON.stringify({scores,enabled}))}catch{}}
+function stored(){
+  try{return JSON.parse(localStorage.getItem(key))||{}}catch{return {}}
+}
+function mergeProgress(prev){
+  let changed=false;
+  for(let i=0;i<3;i++){
+    const score=prev.scores?.[i],serial=prev.prints?.[i];
+    if(!scores[i]&&typeof score==='string'&&score){
+      scores[i]=score;changed=true;
+    }
+    if(!prints[i]&&typeof serial==='string'&&/^[0-9A-F]{8}$/.test(serial)){
+      prints[i]=serial;changed=true;
+    }
+  }
+  return changed;
+}
+const restored=stored();
+mergeProgress(restored);enabled=restored.enabled!==false;
+function save(){
+  // Another tab can have earned a different edition since our last save.
+  if(mergeProgress(stored())){updateScores();updatePrints()}
+  try{localStorage.setItem(key,JSON.stringify({scores,enabled,prints}))}catch{}
+}
+window.addEventListener('storage',e=>{
+  if(e.key!==key||!mergeProgress(stored()))return;
+  updateScores();updatePrints();
+  if(stage==='collection')catalogue();
+});
 function silence(){if(window.speechSynthesis?.speaking)window.speechSynthesis.cancel()}
 function gesture(){
   if(enabled&&!audioStarted)audioStarted=enableSound(true);
@@ -77,6 +101,7 @@ function hud({label,value,detail,hint:copy,progress}){
   const x=clamp(progress||0,0,1).toFixed(3);
   if(last!==x){$('meter').style.transform='scaleX('+x+')';last=x}
   const sell=active===0&&copy.startsWith('Sell ');
+  $('reticle').hidden=active!==0||copy.startsWith('Click to sell ');
   $('reticle').classList.toggle('hot',sell);
   if(active===2&&copy==='Lift tray')copy=walk.mobile?'Hold Lift near reaching hands':'Hold E to lift near reaching hands';
   if(sell&&!walk.mobile)copy='E   /   '+copy;
@@ -92,7 +117,7 @@ function door(x,y){
     ndc.set((x-b.left)/b.width*2-1,1-(y-b.top)/b.height*2);
   }
   ray.setFromCamera(ndc,camera);
-  return ray.intersectObjects(museum.thresholds,false)[0]?.object.userData.wing??-1;
+  return ray.intersectObjects(museum.targets,false)[0]?.object.userData.wing??-1;
 }
 function project(){
   const m=$('marker');m.hidden=!marker||active<0;
@@ -108,6 +133,117 @@ function project(){
   m.style.left=pos+'px';m.style.top=top+'px';
   write('marker',(offset<-.91?'←  ':'')+label+(offset>.91?'  →':''));
 }
+const wallLabels=['Meet the collector','Inspect Cash Flow','Inspect Tax Relief',...commissions.map(m=>'Inspect '+m.name)];
+let newPrint=false,awardUntil=0,hover=-1;
+function updatePrints(){
+  prints.forEach((serial,i)=>museum.hang(i,serial));
+  const count=prints.filter(Boolean).length;
+  $('collection').querySelector('i').hidden=!count;
+  $('collection').title='Private collection · '+count+' of 3 prints (C)';
+}
+function collect(i){
+  if(prints[i]||i!==active||stage!=='playing')return;
+  prints[i]=crypto.getRandomValues(new Uint32Array(1))[0].toString(16).padStart(8,'0').toUpperCase();
+  newPrint=true;
+  updatePrints();save();sound('bell');
+  write('award','Print unlocked  /  '+commissions[i].name);
+  $('award').hidden=false;awardUntil=time+3.1;
+}
+function mission(i){
+  $('mission').hidden=i<0;
+  if(i<0)return;
+  const item=commissions[i],id=prints[i];
+  $('mission').classList.toggle('earned',!!id);
+  write('missionLabel',(id?(newPrint?'Print unlocked':'Collected'):'Bonus print')+'   /   '+item.name);
+  write('objective',id?item.line:item.task);
+  $('saveReward').hidden=!id;
+  $('saveReward').onclick=()=>{printDownload(i,id);sound('paper')};
+}
+function atWall(){
+  atrium();
+  // Stay in the central aisle. Pull back on narrow screens to fit the triptych.
+  const distance=clamp(10.2/camera.aspect,7.65,13.55);
+  walk.place({x:0,z:15.84-distance,yaw:Math.PI,pitch:Math.atan2(1.48,distance)});
+  sync();
+}
+function guideTo(i){
+  close();stage='foyer';
+  walk.approach(i);
+}
+function catalogue(focus=-1,fromCollector=false){
+  if(walk.approaching)atrium();
+  const inside=active>=0;
+  stage='collection';gesture();
+  const count=prints.filter(Boolean).length;
+  const labels=['01   /   Sold.','02   /   Estate Sale','03   /   Feed the Artist'];
+  const shelf=$('editions');
+  shelf.replaceChildren();
+  commissions.forEach(({name,task},i)=>{
+    const row=document.createElement('article');
+    const serial=prints[i],proof=printCanvas(i,serial,420);
+    proof.setAttribute('aria-label',name+' exhibition print');
+    const info=document.createElement('div'),index=document.createElement('span');
+    const heading=document.createElement('h2'),description=document.createElement('p');
+    index.textContent=labels[i];heading.textContent=name;description.textContent=task;
+    info.append(index,heading,description);
+    row.append(proof,info);
+    row.classList.toggle('selected',focus===i);
+    const action=document.createElement('button');
+    if(serial){
+      action.className='savePrint';action.textContent='Save print ↓';
+      action.onclick=()=>{printDownload(i,serial);sound('paper')};
+      action.title='PNG · 2400 × 3200 · '+serial;
+    }else if(!inside){
+      action.textContent='Enter room 0'+(i+1)+' →';
+      action.onclick=()=>guideTo(i);
+    }else{
+      action.disabled=true;action.textContent=i===active?'In this room':'On reserve';
+    }
+    info.append(action);shelf.append(row);
+  });
+  const welcome=count===3?'All three prints are yours. The museum will deny this.':
+    'Complete each commission to hang a print in the atrium and keep your own numbered copy.';
+  panel({label:(fromCollector?'The collector':'Collection')+'    /    '+count+' of 3 prints',
+    title:'Private collection.',shelf:true,
+    lead:fromCollector?'“You look like someone who can afford to work for free. I have three commissions for you.”':welcome,
+    buttons:inside?[['Resume',resume]]:[['See the wall',atWall],['Back to gallery',resume]],exit:resume});
+  if(focus>=0)shelf.children[focus].querySelector('button').focus();
+}
+function visit(code){
+  if(code===3||code>=6){catalogue(code-6,code===3);return}
+  const left=code===4,i=left?0:2;
+  gesture();stage='label';sound('tap');
+  panel({label:'Private loan    /    '+(left?'01':'02'),title:left?'Cash Flow':'Tax Relief',
+    lead:left?'The money goes round in circles. Occasionally it passes an artist.':
+      'Four perfectly balanced deductions. Please do not alert the authorities.',
+    notes:left?'The buyer in Sold. wants everything. The door behind you is still yours.':
+      'Collectors can smell a free lunch. In Feed the Artist, keep the tray high until their hands drop.',
+    buttons:[['Enter '+names[i],()=>guideTo(i)],['View collection',()=>catalogue(i)]],exit:resume});
+}
+$('collection').onclick=()=>catalogue();
+document.addEventListener('keydown',e=>{
+  if(e.code==='KeyC'&&!e.repeat&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!card.open&&walk){
+    e.preventDefault();catalogue();
+  }
+});
+function clearPlacard(){
+  hover=-1;$('placard').hidden=true;view.classList.remove('door');
+}
+view.addEventListener('pointermove',e=>{
+  if(active>=0||card.open||e.buttons||walk?.looking||walk?.approaching||e.pointerType!=='mouse'||!museum)return;
+  hover=door(e.clientX,e.clientY);
+  view.classList.toggle('door',hover>=0);
+  const el=$('placard');
+  el.hidden=hover<3;
+  if(el.hidden)return;
+  write('placard',wallLabels[hover-3]+'  ↗');
+  const box=view.getBoundingClientRect();
+  el.style.left=clamp(e.clientX-box.left+16,4,box.width-el.offsetWidth-5)+'px';
+  el.style.top=clamp(e.clientY-box.top-40,4,box.height-el.offsetHeight-5)+'px';
+});
+view.addEventListener('pointerleave',clearPlacard);
+view.addEventListener('pointerdown',clearPlacard);
+document.addEventListener('keydown',clearPlacard);
 function updateScores(){
   const count=scores.filter(Boolean).length;
   write('count',count===3?'Certificate ↓':count+' / 3');
@@ -132,6 +268,7 @@ function api(i){
     hud(v){if(active===i)hud(v)},
     message(v,s){if(active===i)notice(v,s)},
     target(v){if(active===i)marker=v},
+    collect(){collect(i)},
     finish(v){if(active===i)result(v)}
   };
 }
@@ -168,15 +305,18 @@ document.addEventListener('pointerlockchange',()=>{
   $('freeTip').hidden=!captured;
 });
 function hideUI(){
-  dismissGuide();
+  dismissGuide();clearPlacard();$('award').hidden=true;
   $('hud').hidden=$('reticle').hidden=$('marker').hidden=true;
   notice('');$('hint').hidden=true;
 }
 function close(){
   card.close();card.className='';view.focus({preventScroll:true});
 }
-function panel({label,title,lead,notes,buttons,exit,field=false,owned=false,help=false}){
+function panel({label,title,lead,notes,buttons,exit,field=false,owned=false,help=false,shelf=false,bonus=-1}){
   silence();hideUI();paintedPanel=false;
+  card.classList.toggle('catalogue',shelf);
+  $('editions').hidden=!shelf;
+  mission(bonus);
   $('instructions').hidden=!help;
   $('notes').hidden=!notes;
   $('lead').hidden=!lead;
@@ -196,7 +336,7 @@ function panel({label,title,lead,notes,buttons,exit,field=false,owned=false,help
 }
 function clean(){
   if(active>=0)games[active].stop();
-  active=-1;marker=null;hideUI();controls();nextPA=time+18;
+  active=-1;marker=null;newPrint=false;hideUI();controls();nextPA=time+18;
   $('stage').classList.remove('funeral');
 }
 function atrium(atDoor=false){
@@ -207,7 +347,7 @@ function atrium(atDoor=false){
 }
 const rooms=[
  ['Everything has a price. Especially dignity.',
- 'Sell six things in 60 seconds, then accept the offer for the game. Aim at anything within reach. Try selling the plinth before the bronze.',
+ 'Sell six things in 60 seconds. Then sell the entire game or walk out to keep it public. Try selling the plinth before the bronze.',
  'Start selling'],
  ['Your dealer has one suggestion for your career. Die.',
  'Choose your spot and play dead. Stay in the coffin until a red paddle goes up. Sprint to the bidder before the price crashes. Three deaths to make €850 in rent.',
@@ -222,27 +362,28 @@ function enter(i){
   const tips=walk.mobile?['Tap Sell to stick a red dot.','Tap Die. When you see red, tap Face, then Run and move.','Hold Lift, then release.']:
     ['Click or press E to sell. Hold right click to inspect.','Press E to die and again to face the bidder. Hold Shift to sprint.','Hold E or the mouse button to lift.'];
   const cursor=walk.mobile?'':'\n\nIf the cursor disappears, just move the mouse to look around. Press Esc to bring it back.';
-  panel({label:'Work 0'+(i+1)+' / 03',title:names[i],lead:rooms[i][0],notes:rooms[i][1]+'\n\n'+tips[i]+cursor,
+  panel({bonus:i,label:'Work 0'+(i+1)+' / 03',title:names[i],lead:rooms[i][0],notes:rooms[i][1]+'\n\n'+tips[i]+cursor,
     buttons:[[rooms[i][2],start],['Back to atrium',()=>atrium()]],exit:()=>atrium()});
 }
 function spawn(i){
   walk.place({x:centres[i]+(i===0?.36:0),z:i===0?-1.31:-1,yaw:0,pitch:i===0?.028:0});sync();
 }
 function start(){
-  close();stage='playing';
+  close();stage='playing';newPrint=false;
   games[active].stop();spawn(active);
   games[active].start();sound('tap');walk.lock();
 }
-function result({won,title,text:copy,score}){
+function result({won,title,text:copy,score,refused=false}){
+  if(refused)collect(0);
   stage='result';
   if(won||!scores[active])scores[active]=score;
   updateScores();save();
   const complete=scores.every(Boolean);
   const buttons=won?[['Back to atrium',()=>atrium()],['Play again',start]]:[['Try again',start],['Back to atrium',()=>atrium()]];
   if(complete)buttons.push(['Certificate',certificate]);
-  panel({label:names[active]+'   /   '+score,title,lead:copy,
+  panel({bonus:active,label:names[active]+'   /   '+score,title,lead:copy,
     notes:complete?'Three works performed. Your certificate is ready.':scores.filter(Boolean).length+' of 3 works performed.',
-    buttons,exit:()=>atrium(),owned:active===0&&won});
+    buttons,exit:()=>atrium(),owned:active===0&&won&&!refused});
 }
 function resume(){
   close();
@@ -265,6 +406,7 @@ function pause(){
     ['Walk','Drag the circle at the bottom left. Let go to stop.'],
     [inside?'Play':'Enter a room',inside?act[active]:'Tap a doorway or walk through it.'],
     ['Run or jump','Tap Run to switch running on or off. Tap ↑ to jump.'],
+    ['Collection','Tap the arch at the top to find bonus prints.'],
     ['Pause','Tap Controls at the top right.']
   ]:[
     ['Look around','Hold the left mouse button and move the mouse. If the cursor disappears, just move the mouse.'],
@@ -272,6 +414,7 @@ function pause(){
     ['Walk','Hold W to go forward or S to go back. A moves left and D moves right.'],
     [inside?'Play':'Enter a room',inside?act[active]:'Click a doorway or press 1, 2 or 3.'],
     ['Run or jump','Hold Shift while walking to run. Press Space to jump.'],
+    ['Collection','Press C to see the three bonus commissions.'],
     ['Pause','Press P or click Controls at the top right.']
   ];
   const list=$('instructions');
@@ -323,7 +466,9 @@ function foyer(){
   }
   if(walk.approaching){hint('');$('reticle').hidden=true;return}
   $('reticle').hidden=!focus;
+  write('verb',i>=3?'View':'Enter');write('use',i>=3?'View':'Enter');
   if(walk.looking&&(time<cursorHelpUntil||i===-1))hint('Move the mouse to look around. Press Esc to show the cursor.');
+  else if(i>=3)hint((walk.mobile?'Tap View to ':'Press E to ')+wallLabels[i-3].replace(/^./,ch=>ch.toLowerCase()));
   else if(focus&&i!==-1)hint((walk.mobile?'Tap Enter for ':'Press E to enter ')+names[i]);
   else if(walk.opening)hint(walk.mobile?'Tap a doorway to enter':'Click a doorway or hold W to walk forward');
   else hint('');
@@ -342,6 +487,7 @@ function frame(now){
     if(!card.open){
       museum.tick(time,dt,walk.p);
       if(time>=expiry)$('notice').hidden=true;
+      if(time>=awardUntil)$('award').hidden=true;
       if(active<0)foyer();
       else $('reticle').hidden=active!==0;
       for(let i=0;i<games.length;i++)if(museum.rooms[i].visible)games[i].tick(dt);
@@ -370,13 +516,16 @@ function boot(){
   renderer=new T.WebGLRenderer({canvas:view,antialias:true,powerPreference:'high-performance'});
   scene=new T.Scene();camera=new T.PerspectiveCamera(60,1,.038,72);
   museum=buildMuseum(scene);rig=createHands();
-  walk=createWalk({view,camera,obstacles:museum.obstacles,door,enter,leave:()=>atrium(true),sound,pause,gesture,notice,full,
-    blocked:()=>card.open,active:()=>active,interact:()=>games[active]?.action()});
+  walk=createWalk({view,camera,obstacles:museum.obstacles,door,visit,enter,leave:()=>{
+      if(active===0&&games[0].exitOffer())return;
+      atrium(true);
+    },sound,pause,gesture,notice,full,
+    blocked:()=>card.open,active:()=>active,interact:(x,y,source)=>games[active]?.action(x,y,source)});
   resize();walk.place(entry);sync();
   document.querySelectorAll('#shortcuts button').forEach((el,i)=>el.onclick=()=>{gesture();walk.approach(i)});
   games=[createSale(api(0)),createEstate(api(1)),createFeast(api(2))];
   printModels(scene);printModels(rig.scene,true);
-  updateScores();controls();scene.updateMatrixWorld(true);
+  updateScores();updatePrints();controls();scene.updateMatrixWorld(true);
   new ResizeObserver(resize).observe($('stage'));
   document.addEventListener('visibilitychange',()=>{if(document.hidden){silence();if(active>=0)pause()}});
   view.addEventListener('webglcontextlost',e=>{e.preventDefault();pause();write('loading','Recovering the exhibition…');$('loading').hidden=false});

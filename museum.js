@@ -1,6 +1,7 @@
 import * as T from './vendor/three.module.min.js';
 import {add,box,plane,tex,solid,satin,mapped,wash,halo,caption,shadow,dot,lightScene} from './studio.js';
 import {galleryMotion} from './atrium.js';
+import {printCanvas} from './editions.js';
 import {human} from './people.js';
 
 const half=Math.PI/2;
@@ -96,8 +97,40 @@ export function buildMuseum(scene){
   const sign=plane(foyer,mapped(titleMap,{transparent:true,depthWrite:false}),0,6.96,.415,17.4,2.59);
   sign.renderOrder=3;
   caption(foyer,'An exhibition made possible by money.',0,5.29,.418,9.3,.46,0,'#171715',500);
-  caption(foyer,'NO REFUNDS.',0,3.53,15.95,9,1.16,Math.PI);
-  caption(foyer,'Admission was free.',0,2.44,15.94,4.8,.4,Math.PI,'#222',400);
+  // Three prints on the rear wall, read from left to right when facing +Z.
+  caption(foyer,'PRIVATE COLLECTION',0,5.64,15.92,12.25,1.14,Math.PI);
+  caption(foyer,'Artist’s proofs. Please do not touch the insurance.',0,4.76,15.92,7.8,.34,Math.PI,'#222',400);
+  const frames=[],live=[];
+  function target(object,code){
+    object.userData.wing=code;
+    live.push(object);
+    return object;
+  }
+  for(let i=0;i<3;i++){
+    const x=(1-i)*3.94,y=2.55;
+    box(foyer,recess,x-.036,y-.056,15.983,2.77,3.65,.018);
+    box(foyer,charcoal,x,y,15.913,2.75,3.63,.143);
+    const art=target(plane(foyer,solid(0xffffff),x,y,15.837,2.64,3.52,Math.PI),6+i);
+    const seal=dot(foyer,x-1.54,y-1.46,15.925,.063,Math.PI);
+    frames.push({art,seal,serial:undefined});
+  }
+  function hang(i,serial){
+    const frame=frames[i];if(frame.serial===serial)return;
+    const source=printCanvas(i,serial);
+    if(!serial){
+      const ctx=source.getContext('2d');
+      ctx.filter='grayscale(1) contrast(.65) brightness(1.09)';
+      ctx.drawImage(source,0,0);ctx.filter='none';
+      ctx.fillStyle='#faf9f2';ctx.fillRect(131,306,338,70);
+      ctx.textAlign='center';ctx.font='bold 31px Arial';ctx.letterSpacing='-1px';
+      ctx.fillStyle='#161616';ctx.fillText('ON RESERVE',300,352);
+    }
+    const texture=new T.CanvasTexture(source);texture.colorSpace=T.SRGBColorSpace;
+    texture.anisotropy=4;
+    frame.art.material.map?.dispose();
+    frame.art.material.map=texture;frame.art.material.needsUpdate=true;
+    frame.seal.visible=!!serial;frame.serial=serial;
+  }
   const thresholds=[];
   for(const [i,x] of centres.entries()){
     const room=new T.Group();room.position.x=x;rooms.push(room);scene.add(room);
@@ -123,11 +156,14 @@ export function buildMuseum(scene){
     threshold.material.visible=false;threshold.userData.wing=i;thresholds.push(threshold);
     lamps.push({back,base,roof});
   }
+  const quiet=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const stack=[];
+  let knot,proximity=0;
   // Two installations flank the entrance without closing the central aisle.
   for(const s of [-1,1]){
     const x=s*5.05,z=3.64;
     const pedestal=satin(0xf7f5f0);
-    box(foyer,pedestal,x,.636,z,1.16,1.225,1.16);
+    target(box(foyer,pedestal,x,.636,z,1.16,1.225,1.16),s<0?4:5);
     box(foyer,charcoal,x,.025,z,1.09,.05,1.09);
     shadow(foyer,x,z,3.83,2.77,.68);
     shadow(foyer,x+.87,z-.49,3.5,2.3,.38);
@@ -138,12 +174,12 @@ export function buildMuseum(scene){
     caption(foyer,'Private collection',x,.81,z+.6,.39,.039,0,'#333',400);
     if(s===-1){
       const shape=add(foyer,new T.TorusKnotGeometry(.521,.169,160,20,2,3),satin(0xfc1b0e,.144,.32),x,2.054,z);
-      shape.rotation.set(-.04,-.27,-.6);
+      knot=target(shape,4);shape.rotation.set(-.04,-.27,-.6);
     }else{
       const positions=[[-.05,1.5,.04,.65,.29,.49,.052],[.092,1.952,-.022,.51,.246,.44,-.18],[-.08,2.405,.04,.454,.273,.37,.31],[.05,2.825,-.01,.31,.217,.27,-.16]];
       for(const [dx,y,dz,w,h,d,r] of positions){
         const pebble=add(foyer,new T.SphereGeometry(1,36,22),steel,x+dx,y,z+dz);
-        pebble.scale.set(w,h,d);pebble.rotation.z=r;
+        stack.push({pebble,x:x+dx,y,r});target(pebble,5);pebble.scale.set(w,h,d);pebble.rotation.z=r;
       }
     }
   }
@@ -158,7 +194,11 @@ export function buildMuseum(scene){
     const person=human({variant:i,pockets:i===30});
     person.root.position.set(x,0,z);person.root.rotation.y=a;
     const shade=shadow(foyer,x,z,1.1,.74,.57);foyer.add(person.root);
-    if(i!==30){
+    if(i===30){
+      const coat=target(box(person.root,solid(0x000000),0,.87,0,.61,1.42,.42),3);
+      const face=target(box(person.root,solid(0x000000),0,1.73,0,.4,.46,.4),3);
+      coat.material.visible=face.material.visible=false;
+    }else{
       person.leftArm.rotation.x=-.13;
       person.leftElbow.rotation.x=i%2?-.72:-.14;
       person.rightElbow.rotation.x=i%2?-.19:-.99;
@@ -167,6 +207,24 @@ export function buildMuseum(scene){
     const block={x,z,w:.33,d:.33};obstacles.push(block);
     visitors.push(Object.assign(person,{i,block,shade,x,z,clock:0,walk:0}));
   }
-  return {foyer,sign,rooms,obstacles,badges,doors,thresholds,lamps,
-    tick(t,dt,p){galleryMotion(visitors,t,dt,p)}};
+  return {foyer,sign,rooms,obstacles,badges,doors,thresholds,lamps,targets:[...thresholds,...live],hang,
+    tick(t,dt,p){
+      galleryMotion(visitors,t,dt,p);
+      if(quiet)return;
+      // The top stone lifts first. The stack settles onto its plinth as the
+      // visitor steps away. All movement stays inside the existing footprint.
+      const distance=Math.hypot(p.x-5.05,p.z-3.64);
+      const near=1-T.MathUtils.smoothstep(distance,1.35,5.3);
+      proximity=T.MathUtils.damp(proximity,near,3.8,dt);
+      for(let j=1;j<stack.length;j++){
+        const {pebble,x,y,r}=stack[j],phase=t*1.22+j*.77;
+        pebble.position.y=y+proximity*j*(.193+.034*Math.sin(phase));
+        pebble.position.x=x+.092*proximity*Math.cos(phase);
+        pebble.rotation.z=r+.18*proximity*Math.sin(phase);
+      }
+      const close=1-T.MathUtils.smoothstep(Math.hypot(p.x+5.05,p.z-3.64),1.5,6);
+      knot.rotation.y+=dt*(.115+.57*close);
+      knot.rotation.x=-.04+.13*Math.sin(.63*t);
+      knot.position.y=2.107+.027*Math.sin(t*1.07);
+    }};
 }
